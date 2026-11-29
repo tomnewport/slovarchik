@@ -24,6 +24,7 @@ import {
   NUMBERS,
   NUMBER_LABELS,
 } from './declension.js'
+import { ASPECT_ENGLISH_CUE, aspectDecidedByEnglish } from './aspectCue.js'
 import { paradigmFor } from './paradigm.js'
 import { GOVERNMENT_RULES } from './verbGovernment.js'
 import {
@@ -835,7 +836,9 @@ function enKey(p) {
  * both. The pair's sentences are sometimes authored as translations of the
  * same English ("She thanked the teacher." for both благодари́ла and
  * поблагодари́ла); such a sentence cannot discriminate the pair, so it is
- * unanswerable and must not be asked.
+ * unanswerable and must not be asked. For the same reason an aspect sentence
+ * whose English leaves the aspect open ("You will explain the rule" for
+ * «бу́дешь объясня́ть») is dropped before that — see lib/aspectCue.js.
  */
 function contrastDrillPools(word, contrast, phrasesBySource) {
   const dedupe = (list) => {
@@ -847,8 +850,15 @@ function contrastDrillPools(word, contrast, phrasesBySource) {
       return true
     })
   }
-  const own = dedupe(phrasesBySource.get(word.key))
-  const partner = dedupe(phrasesBySource.get(contrast.partnerOf(word).key))
+  // For aspect, a sentence is asked only where its English decides the aspect
+  // ("will explain" does not; "will be explaining" does) — see lib/aspectCue.
+  const decided = (value) => (p) =>
+    contrast.dimension !== 'aspect' || aspectDecidedByEnglish(p, value)
+  const own = dedupe(phrasesBySource.get(word.key)).filter(decided(contrast.value(word)))
+  const partnerLink = contrast.partnerOf(word)
+  const partner = dedupe(phrasesBySource.get(partnerLink.key)).filter(
+    decided(contrast.value(partnerLink)),
+  )
   const ownEn = new Set(own.map(enKey))
   const partnerEn = new Set(partner.map(enKey))
   return {
@@ -930,8 +940,14 @@ export function buildContrastDrill(
     // identification / …) and the drill is spread over it.
     contrast: contrast.dimension,
     // The two infinitives (the contrast's leading value first), shown as the
-    // answer buttons for every sentence.
-    options: pairMembers(word, contrast).map((m) => pairOption(m, contrast)),
+    // answer buttons for every sentence. For aspect, each legend line also says
+    // what English the drill asks it with, because the picks are filtered to
+    // exactly that convention (lib/aspectCue.js).
+    options: pairMembers(word, contrast).map((m) => {
+      const opt = pairOption(m, contrast)
+      const cue = contrast.dimension === 'aspect' ? ASPECT_ENGLISH_CUE[opt.id] : null
+      return cue ? { ...opt, hint: `${opt.hint} (${cue})` } : opt
+    }),
     items: shuffle(picked, rng).map((it, i) => ({ id: `a${i}`, ...it })),
     spell,
     contrastRule: contrastRuleFor(contrast, rules),
