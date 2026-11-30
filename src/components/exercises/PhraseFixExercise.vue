@@ -25,7 +25,7 @@
 // lemma-in-slot version.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { normalize } from '../../lib/text.js'
+import { normalize, sameIgnoringHyphens } from '../../lib/text.js'
 import { revealDiff } from '../../lib/spellReveal.js'
 import { ruleMiss, ruleReminder } from '../../lib/ruleOracle.js'
 import { speak } from '../../lib/speech.js'
@@ -220,7 +220,7 @@ function pickOption(groupIdx, step, opt) {
 
 function submitSpell() {
   if (stage.value !== 'spell') return
-  const ok = normalize(typed.value) === item.value.answer
+  const ok = sameIgnoringHyphens(normalize(typed.value), item.value.answer)
   if (!ok && !spellRetried.value) {
     // The unaided attempt missed. Unlock the keyboard hint and let them go
     // again — the item is already marked wrong, so the do-over costs nothing

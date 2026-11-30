@@ -1,12 +1,14 @@
 // Pure, framework-free quiz helpers. Kept side-effect free so they are easy to
 // unit test and reuse across the vocab and declension drills.
 
-import { normalize } from './text.js'
+import { normalize, sameIgnoringHyphens } from './text.js'
 
 export { normalize }
 
 /**
- * Check a free-text answer against one or more accepted answers.
+ * Check a free-text answer against one or more accepted answers. A hyphen in
+ * the accepted answer may be typed as a space or left out (see
+ * `sameIgnoringHyphens`).
  * @param {string} input
  * @param {string|string[]} accepted
  * @returns {boolean}
@@ -14,7 +16,7 @@ export { normalize }
 export function checkAnswer(input, accepted) {
   const wanted = Array.isArray(accepted) ? accepted : [accepted]
   const got = normalize(input)
-  return wanted.some((a) => normalize(a) === got && got.length > 0)
+  return got.length > 0 && wanted.some((a) => sameIgnoringHyphens(got, normalize(a)))
 }
 
 /**

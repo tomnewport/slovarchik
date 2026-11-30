@@ -13,6 +13,19 @@ const ROWS = [
   ['я', 'ч', 'с', 'м', 'и', 'т', 'ь', 'б', 'ю'],
 ]
 
+// Punctuation the grader reminds about when it is left out (see
+// answerReminders in lib/phrases.js), in the order a phone keyboard offers it.
+const PUNCTUATION = [
+  { char: ',', label: 'Comma' },
+  { char: '.', label: 'Full stop' },
+  { char: '?', label: 'Question mark' },
+  { char: '!', label: 'Exclamation mark' },
+  { char: '—', label: 'Dash' },
+  { char: '«', label: 'Opening quotation mark' },
+  { char: '»', label: 'Closing quotation mark' },
+  { char: '-', label: 'Hyphen' },
+]
+
 // The input the keyboard currently types into. Russian inputs opt in with
 // lang="ru"; we follow focus so a single shared keyboard serves every field.
 const target = ref(null)
@@ -188,6 +201,22 @@ function keep(e) {
         >
           {{ shift ? 'Ё' : 'ё' }}
         </button>
+        <!-- Punctuation, opposite ё so it widens no row. The native keyboard is
+             suppressed while ours is up, so without these keys there is no way
+             to type the hyphen in по-русски, the comma before что or the dash
+             in Москва — столица — and grading forgives leaving them out only
+             with a reminder of what was left out. -->
+        <button
+          v-for="p in PUNCTUATION"
+          :key="p.char"
+          type="button"
+          class="kbd-key kbd-punct"
+          :class="{ hint: hint.has(p.char), 'kbd-hyphen': p.char === '-' }"
+          :aria-label="p.label"
+          @click="replaceSelection(p.char)"
+        >
+          {{ p.char }}
+        </button>
       </div>
       <div v-for="(row, i) in ROWS" :key="i" class="kbd-row">
         <button
@@ -323,5 +352,15 @@ function keep(e) {
 .kbd-yo {
   flex: 0 0 auto;
   min-width: 2.6rem;
+}
+
+/* The punctuation sits right of ё at letter-key width, like the rows below. */
+.kbd-row-yo .kbd-yo {
+  margin-right: auto;
+}
+
+.kbd-punct {
+  flex: 0 1 2.6rem;
+  color: var(--muted);
 }
 </style>

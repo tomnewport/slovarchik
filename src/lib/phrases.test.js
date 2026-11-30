@@ -18,6 +18,9 @@ import {
   buildListeningBank,
   buildAssemblyBank,
   phraseFeedback,
+  keyboardSequence,
+  omittedHyphens,
+  answerReminders,
 } from './phrases.js'
 
 // A deterministic pseudo-rng so hintKeys assertions are stable.
@@ -478,5 +481,122 @@ describe('buildListeningBank', () => {
     expect(theTiles).toHaveLength(2)
     expect(new Set(theTiles.map((t) => t.id)).size).toBe(2)
     expect(bank).toHaveLength(6) // six words, two of which are 'the'
+  })
+})
+
+describe('a hyphen left out of a typed answer', () => {
+  const target = 'Мы говори́м по-ру́сски.'
+
+  it('passes when the hyphen is typed as a space or left out entirely', () => {
+    expect(phraseCorrect('мы говорим по русски', target)).toBe(true)
+    expect(phraseCorrect('мы говорим порусски', target)).toBe(true)
+    expect(phraseCorrect('Мы говорим по-русски', target)).toBe(true)
+  })
+
+  it('still fails a missing word, a wrong word or the wrong order', () => {
+    expect(phraseCorrect('мы говорим русски', target)).toBe(false)
+    expect(phraseCorrect('мы говорим по', target)).toBe(false)
+    expect(phraseCorrect('по русски мы говорим', target)).toBe(false)
+    expect(phraseCorrect('мы говорим по английски', target)).toBe(false)
+  })
+
+  it('keeps folding a hyphen the learner typed where the answer has none', () => {
+    expect(phraseCorrect('кото-рый', 'который')).toBe(true)
+  })
+
+  it('names the words whose hyphen was left out, as the answer spells them', () => {
+    expect(omittedHyphens('мы говорим по русски', target)).toEqual(['по-ру́сски'])
+    expect(omittedHyphens('мы говорим порусски', target)).toEqual(['по-ру́сски'])
+    expect(omittedHyphens('кто то говорит по русски', 'Кто-то говори́т по-ру́сски.')).toEqual([
+      'Кто-то',
+      'по-ру́сски',
+    ])
+  })
+
+  it('has nothing to remind when the hyphen was typed or the answer was wrong', () => {
+    expect(omittedHyphens('мы говорим по-русски', target)).toEqual([])
+    expect(omittedHyphens('мы говорим русски', target)).toEqual([])
+    expect(omittedHyphens('дом', 'дом')).toEqual([])
+  })
+
+
+  it('keeps a word-internal hyphen for the keyboard, and drops a dash between words', () => {
+    expect(keyboardSequence(target)).toBe('мы говорим по-русски')
+    expect(keyboardSequence('Это — дом.')).toBe('это дом')
+    expect(nextChar(target, 'мы говорим по')).toBe('-')
+    // typingSequence keys stored data, so it stays hyphen-free.
+    expect(typingSequence(target)).toBe('мы говорим порусски')
+  })
+})
+
+describe('answerReminders: passed, but written loosely', () => {
+  it('says nothing when the answer is written exactly', () => {
+    expect(answerReminders('Мы говорим по-русски.', 'Мы говори́м по-ру́сски.')).toEqual([])
+    expect(answerReminders('Я знаю, что он здесь.', 'Я зна́ю, что он здесь.')).toEqual([])
+  })
+
+  it('says nothing for a wrong answer', () => {
+    expect(answerReminders('мы говорим', 'Мы говори́м по-ру́сски.')).toEqual([])
+  })
+
+  it('does not remind about stress marks or capitals', () => {
+    expect(answerReminders('мы говорим по-русски.', 'Мы говори́м по-ру́сски.')).toEqual([])
+  })
+
+  it('reminds about a hyphen', () => {
+    expect(answerReminders('мы говорим по русски.', 'Мы говори́м по-ру́сски.')).toEqual([
+      'Mind the hyphen: по-ру́сски',
+    ])
+  })
+
+  it('reminds about ё typed as е', () => {
+    expect(answerReminders('Все хорошо.', 'Всё хорошо́.')).toEqual(['Mind the ё: Всё'])
+  })
+
+  it('reminds about a comma, showing the words either side', () => {
+    expect(answerReminders('я знаю что он здесь.', 'Я зна́ю, что он здесь.')).toEqual([
+      'Mind the comma: зна́ю, что',
+    ])
+  })
+
+  it('reminds about a dash between words, and a dialogue dash', () => {
+    expect(answerReminders('Москва столица России.', 'Москва́ — столи́ца Росси́и.')).toEqual([
+      'Mind the dash: Москва́ — столи́ца',
+    ])
+    expect(answerReminders('Москва - столица России.', 'Москва́ — столи́ца Росси́и.')).toEqual([])
+    expect(answerReminders('Привет!', '— Приве́т!')).toEqual(['Mind the dash: — Приве́т'])
+  })
+
+  it('reminds about quotation marks', () => {
+    expect(answerReminders('Ты читал Война и мир?', 'Ты чита́л «Война́ и мир»?')).toEqual([
+      'Mind the quotation marks: «…»',
+    ])
+    expect(answerReminders('Ты читал "Война и мир"?', 'Ты чита́л «Война́ и мир»?')).toEqual([])
+  })
+
+  it('reminds about the closing punctuation, by name', () => {
+    expect(answerReminders('Где ты', 'Где ты?')).toEqual(['Mind the question mark at the end'])
+    expect(answerReminders('Где ты.', 'Где ты?')).toEqual(['Mind the question mark at the end'])
+    expect(answerReminders('Привет', 'Приве́т!')).toEqual(['Mind the exclamation mark at the end'])
+    expect(answerReminders('Это дом', 'Это дом.')).toEqual(['Mind the full stop at the end'])
+  })
+
+  it('lists every reminder that applies, against whichever rendering matched', () => {
+    expect(
+      answerReminders('кто то сказал что все хорошо', ['Он сказа́л.', 'Кто-то сказа́л, что всё хорошо́.']),
+    ).toEqual([
+      'Mind the hyphen: Кто-то',
+      'Mind the ё: всё',
+      'Mind the comma: сказа́л, что',
+      'Mind the full stop at the end',
+    ])
+  })
+})
+
+describe('nextChar with punctuation typed', () => {
+  it('does not fall out of step after a comma or a dash', () => {
+    expect(nextChar('Я зна́ю, что он здесь.', 'я знаю, ')).toBe('ч')
+    expect(nextChar('Москва́ — столи́ца.', 'москва — ')).toBe('с')
+    expect(nextChar('Мы говори́м по-ру́сски.', 'мы говорим по-')).toBe('р')
   })
 })

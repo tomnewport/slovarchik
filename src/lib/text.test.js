@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { stripStress, normalize, foldLatinAccents, stressMatches } from './text.js'
+import { stripStress, normalize, foldLatinAccents, stressMatches, sameIgnoringHyphens } from './text.js'
 
 describe('stripStress', () => {
   it('removes combining acute accents', () => {
@@ -47,5 +47,24 @@ describe('stressMatches', () => {
 
   it('canonicalises acute variants and folds ё/е without dropping stress', () => {
     expect(stressMatches('все\u02CA', 'всё\u0301')).toBe(true)
+  })
+})
+
+describe('sameIgnoringHyphens', () => {
+  it('lets a hyphen in the answer be a space or nothing', () => {
+    expect(sameIgnoringHyphens('что-нибудь', 'что-нибудь')).toBe(true)
+    expect(sameIgnoringHyphens('что нибудь', 'что-нибудь')).toBe(true)
+    expect(sameIgnoringHyphens('чтонибудь', 'что-нибудь')).toBe(true)
+  })
+
+  it('accepts the Unicode hyphens a phone may substitute', () => {
+    expect(sameIgnoringHyphens('что\u2010нибудь', 'что-нибудь')).toBe(true)
+    expect(sameIgnoringHyphens('что\u2011нибудь', 'что-нибудь')).toBe(true)
+  })
+
+  it('is no more lenient than that', () => {
+    expect(sameIgnoringHyphens('что', 'что-нибудь')).toBe(false)
+    expect(sameIgnoringHyphens('нибудь что', 'что-нибудь')).toBe(false)
+    expect(sameIgnoringHyphens('', '')).toBe(false)
   })
 })

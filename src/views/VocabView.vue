@@ -3,6 +3,7 @@ import { computed, reactive, ref, nextTick, onUnmounted } from 'vue'
 import { vocab, state, wordsByKey } from '../stores/vocab.js'
 import { vocabDisplay } from '../lib/vocabBuild.js'
 import { checkAnswer, sample, shuffle } from '../lib/quiz.js'
+import { answerReminders } from '../lib/phrases.js'
 import { ASPECT_LABEL, MOTION_LABEL } from '../lib/phraseContext.js'
 import { governmentLabels } from '../lib/verbGovernment.js'
 import { posLabel } from '../lib/spellPrompt.js'
@@ -103,9 +104,13 @@ const government = computed(() => governmentLabels(current.value?.governs))
 const hasFacts = computed(() =>
   current.value?.id ? hasWordFacts(wordsByKey.value.get(current.value.id), wordsByKey.value) : false,
 )
+// What a correct typed Russian answer wrote loosely (по русски for по-русски,
+// все for всё): passed, with a reminder of what it left out.
+const reminders = ref([])
 // Anything worth reading after a correct answer holds the auto-advance.
 const holdAfterAnswer = computed(
   () =>
+    reminders.value.length > 0 ||
     heteronyms.value.length > 0 ||
     aspectPair.value != null ||
     motionPair.value != null ||
@@ -190,6 +195,7 @@ function nextQuestion() {
   celebrating.value = false
   answered.value = false
   wasCorrect.value = false
+  reminders.value = []
   typed.value = ''
   current.value = withDisplay(weightedPickWord())
   nextTick(() => inputEl.value?.focus())
@@ -293,7 +299,10 @@ function submitTyped() {
     nextQuestion()
     return
   }
-  record(checkAnswer(typed.value, answerOf(current.value)))
+  const correct = checkAnswer(typed.value, answerOf(current.value))
+  reminders.value =
+    correct && direction.value === 'en-ru' ? answerReminders(typed.value, answerOf(current.value)) : []
+  record(correct)
 }
 
 function quit() {
@@ -432,6 +441,9 @@ onUnmounted(() => {
       <p class="feedback" :class="wasCorrect ? 'good' : 'bad'">
         {{ wasCorrect ? '✓ Correct!' : '✗ Answer: ' + displayAnswer(current) }}
         <SpeakButton v-if="!wasCorrect && direction === 'en-ru'" :text="displayAnswer(current)" />
+      </p>
+      <p v-for="note in wasCorrect ? reminders : []" :key="note" class="muted" style="margin: 0">
+        {{ note }}
       </p>
       <p v-if="current.note" class="muted" style="margin: 0">{{ current.note }}</p>
       <!-- Heteronym reminder: same spelling, the stress changes the meaning. -->

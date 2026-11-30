@@ -31,6 +31,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import {
   assessedWordCorrect,
+  answerReminders,
   phraseCorrect,
   phraseFeedback,
   spellingDiff,
@@ -153,6 +154,16 @@ const factsKey = computed(() => {
 // Every accepted Russian rendering (the target plus any synonyms) — the answer
 // is graded, and its feedback measured, against whichever one it's closest to.
 const gradeTargets = computed(() => [props.exercise.ru, ...(props.exercise.alsoRu ?? [])])
+
+// A correct answer that wrote something loosely — a hyphen, ё as е, a comma,
+// a dash, quotation marks or the closing punctuation left out — passes, and
+// says what it left out. Grading is untouched: these are reminders, like the
+// rule hint.
+const reminders = computed(() =>
+  checked.value && wasCorrect.value && !reorderMode.value
+    ? answerReminders(typed.value, gradeTargets.value)
+    : [],
+)
 
 // The unlearned words of a phrase, each with its meaning, for the Dictionary:
 // words the learner hasn't learned and isn't actively drilling. The word this
@@ -381,7 +392,7 @@ onBeforeUnmount(() => setHintAllowed(true))
         type="text"
         lang="ru"
         class="answer-input"
-        :data-answer="answer"
+        :data-answer="exercise.ru"
         :disabled="checked"
         autocomplete="off"
         autocapitalize="off"
@@ -475,6 +486,9 @@ onBeforeUnmount(() => setHintAllowed(true))
         <span lang="ru" class="answer-text">{{ exercise.ru }}</span>
         <SpeakButton :text="exercise.ru" />
       </div>
+      <ul v-if="reminders.length" class="answer-reminders">
+        <li v-for="note in reminders" :key="note">{{ note }}</li>
+      </ul>
       <!-- What the learner just heard, once the answer is in. This is not a
            teaching gloss — the question is over — so the first-encounter rule
            (#740) that keeps help off a phrase seen before does not apply to it:
@@ -722,6 +736,13 @@ onBeforeUnmount(() => setHintAllowed(true))
 .error-map .cell.gap {
   color: var(--bad);
 }
+.answer-reminders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
 .feedback-block {
   display: flex;
   flex-direction: column;
