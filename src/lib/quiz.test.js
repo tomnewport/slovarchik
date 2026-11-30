@@ -20,6 +20,12 @@ describe('normalize', () => {
 })
 
 describe('checkAnswer', () => {
+  it('passes a word typed without its hyphen', () => {
+    expect(checkAnswer('кто то', 'кто-то')).toBe(true)
+    expect(checkAnswer('ктото', 'кто-то')).toBe(true)
+    expect(checkAnswer('кто', 'кто-то')).toBe(false)
+  })
+
   it('accepts a case-insensitive match', () => {
     expect(checkAnswer('Дом', 'дом')).toBe(true)
   })

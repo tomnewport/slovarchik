@@ -39,6 +39,37 @@ export function normalize(value) {
   return foldYo(stripStress(value).trim().toLowerCase().replace(/\s+/g, ' '))
 }
 
+// Hyphen-like characters a learner might type inside a word: the ASCII
+// hyphen-minus, the Unicode hyphen and the non-breaking hyphen. Dashes (– —)
+// are punctuation between words, not part of one, and are left alone.
+const HYPHEN = /[-\u2010\u2011]/g
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Compare two already-normalised answers, treating a hyphen in `wanted` as
+ * optionally a space or nothing at all: «по-русски» accepts «по русски» and
+ * «порусски». A phone keyboard rarely offers a hyphen within easy reach, and
+ * leaving one out is a punctuation slip, not a wrong word — so it passes, and
+ * the drill reminds the learner where the hyphen belongs (see
+ * `omittedHyphens` in phrases.js). A hyphen the learner typed counts as a
+ * word break on their side.
+ * @param {string} got     the learner's answer, normalised
+ * @param {string} wanted  an accepted answer, normalised the same way
+ * @returns {boolean}
+ */
+export function sameIgnoringHyphens(got, wanted) {
+  const g = String(got ?? '').replace(HYPHEN, ' ').replace(/\s+/g, ' ').trim()
+  const w = String(wanted ?? '').replace(/\s+/g, ' ').trim()
+  if (!g || !w) return false
+  if (got === wanted) return true
+  const pattern = w
+    .split(HYPHEN)
+    .map((part) => escapeRe(part.trim()))
+    .join(' ?')
+  return new RegExp(`^${pattern}$`).test(g)
+}
+
 /**
  * Fold accents on Latin letters in English answers (café → cafe), without
  * changing Cyrillic letters such as й or ё. Removing every combining mark

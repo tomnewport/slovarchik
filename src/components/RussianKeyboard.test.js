@@ -48,8 +48,9 @@ describe('RussianKeyboard', () => {
     input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     await wrapper.vm.$nextTick()
 
-    // The ё key leads the layout (top-left, standard ЙЦУКЕН); й follows it.
-    await wrapper.findAll('.kbd-key')[1].trigger('click')
+    // The ё key leads the layout (top-left, standard ЙЦУКЕН), with the
+    // punctuation opposite it; й opens the next row.
+    await wrapper.findAll('.kbd-key').find((k) => k.text() === 'й').trigger('click')
     expect(input.value).toBe('й')
     expect(lastValue).toBe('й')
 
@@ -145,9 +146,52 @@ describe('RussianKeyboard', () => {
     await wrapper.vm.$nextTick()
 
     await wrapper.find('[aria-pressed]').trigger('click') // shift on
-    await wrapper.findAll('.kbd-key')[1].trigger('click') // й -> Й (index 0 is ё)
-    await wrapper.findAll('.kbd-key')[2].trigger('click') // ц (shift reset)
+    const key = (ch) => wrapper.findAll('.kbd-key').find((k) => k.text().toLowerCase() === ch)
+    await key('й').trigger('click') // й -> Й
+    await key('ц').trigger('click') // ц (shift reset)
     expect(input.value).toBe('Йц')
+    wrapper.unmount()
+  })
+
+  it('types the punctuation the grader reminds about', async () => {
+    const wrapper = mount(RussianKeyboard, { attachTo: document.body })
+    const input = makeInput()
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    for (const label of ['Comma', 'Full stop', 'Question mark', 'Exclamation mark', 'Dash']) {
+      await wrapper.find(`[aria-label="${label}"]`).trigger('click')
+    }
+    await wrapper.find('[aria-label="Opening quotation mark"]').trigger('click')
+    await wrapper.find('[aria-label="Closing quotation mark"]').trigger('click')
+    expect(input.value).toBe(',.?!—«»')
+    wrapper.unmount()
+  })
+
+  it('types a hyphen from its own key', async () => {
+    const wrapper = mount(RussianKeyboard, { attachTo: document.body })
+    const input = makeInput()
+    input.value = 'по'
+    input.selectionStart = input.selectionEnd = 2
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.find('[aria-label="Hyphen"]').trigger('click')
+    expect(input.value).toBe('по-')
+    wrapper.unmount()
+  })
+
+  it('lights the hyphen key when a hyphen is next (по-русски)', async () => {
+    const wrapper = mount(RussianKeyboard, { attachTo: document.body })
+    const input = makeInput()
+    input.dataset.answer = 'Мы говори́м по-ру́сски.'
+    input.value = 'мы говорим по'
+    input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await wrapper.vm.$nextTick()
+    wrapper.find('[aria-label="Toggle hint"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[aria-label="Hyphen"]').classes()).toContain('hint')
     wrapper.unmount()
   })
 })

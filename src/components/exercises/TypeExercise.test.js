@@ -88,6 +88,25 @@ describe('TypeExercise', () => {
     expect(wrapper.find('.pos').text()).toBe('noun')
   })
 
+  it('passes a phrase typed without its hyphen, and says where it goes', async () => {
+    const phrase = { ...exercise, content: 'phrase', ru: 'Мы говори́м по-ру́сски.', en: 'We speak Russian.' }
+    const wrapper = mount(TypeExercise, { props: { exercise: phrase } })
+    await wrapper.find('input[lang="ru"]').setValue('мы говорим по русски')
+    await wrapper.find('button.check').trigger('click')
+    expect(wrapper.text()).toContain('Correct')
+    expect(wrapper.find('.answer-reminders').text()).toContain('Mind the hyphen: по-ру́сски')
+    await wrapper.find('button.next').trigger('click')
+    expect(wrapper.emitted('done')[0][0].correct).toBe(true)
+  })
+
+  it('has no reminder when the answer is written exactly', async () => {
+    const phrase = { ...exercise, content: 'phrase', ru: 'Мы говори́м по-ру́сски.', en: 'We speak Russian.' }
+    const wrapper = mount(TypeExercise, { props: { exercise: phrase } })
+    await wrapper.find('input[lang="ru"]').setValue('мы говорим по-русски.')
+    await wrapper.find('button.check').trigger('click')
+    expect(wrapper.find('.answer-reminders').exists()).toBe(false)
+  })
+
   it('shows the English cue and grades a correct answer', async () => {
     const wrapper = mount(TypeExercise, { props: { exercise } })
     expect(wrapper.text()).toContain('house')

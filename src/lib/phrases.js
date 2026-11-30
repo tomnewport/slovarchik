@@ -3,7 +3,7 @@
 // into the pieces each level needs — word tokens for the build-the-sentence
 // game and a letter-by-letter sequence for the guided keyboard — and grade
 // answers leniently, forgiving punctuation, case, stress and the usual ё/е slip.
-import { stripStress, foldYo } from './text.js'
+import { stripStress, foldYo, sameIgnoringHyphens } from './text.js'
 import { sample, shuffle } from './quiz.js'
 
 /** Lowercase alphabets offered by the guided keyboards. */
@@ -43,6 +43,31 @@ export function typingSequence(phrase) {
   return stripStress(String(phrase ?? ''))
     .toLowerCase()
     .replace(/[^\p{L}\s]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// A hyphen between two letters — part of the word (по-русски, кто-то), as
+// opposed to a dash standing between words.
+const WORD_HYPHEN = /(?<=\p{L})[-\u2010\u2011](?=\p{L})/gu
+
+/**
+ * Like {@link typingSequence}, but keeping the hyphens inside words
+ * («мы говорим по-русски»). It is what the on-screen keyboard walks the learner
+ * through (it has a hyphen key), and what grading uses to tell an omitted
+ * hyphen from a missing word. `typingSequence` itself stays hyphen-free: it
+ * keys stored data (the presented-phrase set) that must not change shape.
+ * @param {string} phrase
+ * @returns {string}
+ */
+export function keyboardSequence(phrase) {
+  return stripStress(String(phrase ?? ''))
+    .toLowerCase()
+    .replace(WORD_HYPHEN, '-')
+    .replace(/[^\p{L}\s-]/gu, '')
+    // A hyphen left standing between words (a dash typed as "-") is not part
+    // of either word.
+    .replace(/(?<!\p{L})-|-(?!\p{L})/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -91,12 +116,172 @@ function stripArticles(seq) {
  * @returns {boolean}
  */
 export function phraseCorrect(input, target) {
-  const got = foldYo(stripArticles(typingSequence(withoutNotes(input))))
+  return matchedTarget(input, target) !== null
+}
+
+/** The grading key: hyphens inside words kept, everything else folded. */
+function gradingKey(phrase) {
+  return foldYo(stripArticles(keyboardSequence(withoutNotes(phrase))))
+}
+
+/**
+ * The accepted rendering `input` matches, or null. A hyphen inside a word may
+ * be typed, spaced or left out — «по русски» and «порусски» both pass for
+ * «по-русски» — since a phone keyboard rarely has one handy; the drill then
+ * reminds the learner (see {@link omittedHyphens}).
+ * @param {string} input
+ * @param {string|string[]} target
+ * @returns {string|null}
+ */
+function matchedTarget(input, target) {
+  const got = gradingKey(input)
   const targets = Array.isArray(target) ? target : [target]
-  return targets.some((t) => {
-    const wanted = foldYo(stripArticles(typingSequence(withoutNotes(t))))
-    return wanted.length > 0 && got === wanted
+  return (
+    targets.find((t) => {
+      const wanted = gradingKey(t)
+      if (!wanted.length) return false
+      // A hyphen the learner typed where the answer joins the words still
+      // folds away, as it always has.
+      return got.replace(/-/g, '') === wanted.replace(/-/g, '') || sameIgnoringHyphens(got, wanted)
+    }) ?? null
+  )
+}
+
+/**
+ * The hyphenated words of the accepted answer that a *correct* answer wrote
+ * without their hyphen — «по русски» for «по-русски». The answer still passes;
+ * this is the reminder of where the hyphen goes. Words come back as the target
+ * spells them (stress kept, surrounding punctuation dropped), each once.
+ * Empty when the answer was wrong or every hyphen was typed.
+ * @param {string} input
+ * @param {string|string[]} target
+ * @returns {string[]}
+ */
+export function omittedHyphens(input, target) {
+  const matched = matchedTarget(input, target)
+  if (matched === null) return []
+  const typed = new Set(gradingKey(input).split(' '))
+  const out = []
+  for (const token of phraseTokens(withoutNotes(matched))) {
+    const word = token.replace(/^[^\p{L}]+|[^\p{L}\u0301]+$/gu, '')
+    const key = foldYo(keyboardSequence(word))
+    if (!key.includes('-') || typed.has(key) || out.includes(word)) continue
+    out.push(word)
+  }
+  return out
+}
+
+// A word as the reminders see it: letters (stress marks included) joined by
+// any hyphens inside it. Everything between two words is that gap's punctuation.
+const STRESS = '\u0301\u0341\u00B4\u02CA'
+const WORD_RE = new RegExp(`[\\p{L}${STRESS}]+(?:[-\\u2010\\u2011][\\p{L}${STRESS}]+)*`, 'gu')
+const ANY_HYPHEN = /[-\u2010\u2011]/g
+
+/** A text's words and the gaps around them (gaps[i] precedes words[i]). */
+function wordsAndGaps(text) {
+  const s = String(text ?? '')
+  const words = []
+  const gaps = []
+  let last = 0
+  for (const m of s.matchAll(WORD_RE)) {
+    gaps.push(s.slice(last, m.index))
+    words.push(m[0])
+    last = m.index + m[0].length
+  }
+  gaps.push(s.slice(last))
+  return { words, gaps }
+}
+
+const wordKey = (w) => foldYo(stripStress(w).toLowerCase()).replace(ANY_HYPHEN, '')
+
+/**
+ * Line the learner's words up with the answer's: for each answer word, the
+ * index of the first typed word it starts at and the index after its last
+ * («по русски» is two typed words for one answer word). Null when the two
+ * don't line up word for word, which a correct answer always does.
+ */
+function alignWords(typed, wanted) {
+  const spans = []
+  let j = 0
+  for (const w of wanted) {
+    const key = wordKey(w)
+    const start = j
+    let acc = ''
+    while (j < typed.length && acc.length < key.length) acc += wordKey(typed[j++])
+    if (acc !== key) return null
+    spans.push([start, j])
+  }
+  return j === typed.length ? spans : null
+}
+
+const COMMA = /,/
+const DASH = /[—–]|(^|\s)-(\s|$)/
+const ANY_DASH = /[—–-]/
+const QUOTE = /[«»"“”„]/
+const END_MARKS = [
+  { re: /\?/, name: 'question mark' },
+  { re: /!/, name: 'exclamation mark' },
+  { re: /…|\.\.\./, name: 'ellipsis' },
+  { re: /\./, name: 'full stop' },
+]
+
+/**
+ * What a *correct* answer got right but wrote loosely. Grading forgives a
+ * missing hyphen (always), and ё typed as е, commas, dashes, quotation marks
+ * and the closing punctuation (by ignoring punctuation and folding ё) — the
+ * answer passes, and these say what it left out, each as one line:
+ * "Mind the comma: зна́ю, что". Empty when the answer was wrong, or right in
+ * every one of these. Stress marks, case and English articles are forgiven
+ * without a reminder.
+ * @param {string} input
+ * @param {string|string[]} target
+ * @returns {string[]}
+ */
+export function answerReminders(input, target) {
+  const matched = matchedTarget(input, target)
+  if (matched === null) return []
+  const notes = []
+  const hyphens = omittedHyphens(input, target)
+  if (hyphens.length) notes.push(`Mind the hyphen: ${hyphens.join(', ')}`)
+
+  const want = wordsAndGaps(withoutNotes(matched))
+  const got = wordsAndGaps(input)
+  const spans = alignWords(got.words, want.words)
+  if (!spans) return notes
+  const n = want.words.length
+  // The typed gap standing where the answer's gap i stands.
+  const gotGap = (i) => (i < n ? got.gaps[spans[i][0]] : got.gaps[got.gaps.length - 1])
+
+  const yo = []
+  want.words.forEach((w, i) => {
+    const count = (s) => (s.toLowerCase().match(/ё/g) ?? []).length
+    const typed = got.words.slice(spans[i][0], spans[i][1]).join('')
+    if (count(w) > count(typed)) yo.push(w)
   })
+  if (yo.length) notes.push(`Mind the ё: ${[...new Set(yo)].join(', ')}`)
+
+  const commas = []
+  const dashes = []
+  let quotes = false
+  for (let i = 0; i <= n; i++) {
+    const wanted = want.gaps[i]
+    const typed = gotGap(i)
+    if (QUOTE.test(wanted) && !QUOTE.test(typed)) quotes = true
+    if (i === 0 || i === n) {
+      if (i === 0 && DASH.test(wanted) && !ANY_DASH.test(typed)) dashes.push(`— ${want.words[0]}`)
+      continue
+    }
+    const pair = (mark) => `${want.words[i - 1]}${mark}${want.words[i]}`
+    if (COMMA.test(wanted) && !COMMA.test(typed)) commas.push(pair(', '))
+    if (DASH.test(wanted) && !ANY_DASH.test(typed)) dashes.push(pair(' — '))
+  }
+  if (commas.length) notes.push(`Mind the comma: ${commas.join('; ')}`)
+  if (dashes.length) notes.push(`Mind the dash: ${dashes.join('; ')}`)
+  if (quotes) notes.push('Mind the quotation marks: «…»')
+
+  const end = END_MARKS.find((m) => m.re.test(want.gaps[n]))
+  if (end && n > 0 && !end.re.test(gotGap(n))) notes.push(`Mind the ${end.name} at the end`)
+  return notes
 }
 
 /**
@@ -176,7 +361,14 @@ export function assessedWordCorrect(input, targetTokens) {
  * @returns {string}
  */
 export function nextChar(target, typed) {
-  return typingSequence(target)[String(typed ?? '').length] ?? ''
+  // Count only what the sequence holds: a comma or a dash the learner typed
+  // (the keyboard has keys for them) must not push the hint out of step.
+  const sofar = stripStress(String(typed ?? ''))
+    .replace(/[^\p{L}\s-]/gu, '')
+    .replace(/(?<!\p{L})-|-(?!\p{L}|$)/gu, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^ /, '')
+  return keyboardSequence(target)[sofar.length] ?? ''
 }
 
 /**
