@@ -661,6 +661,34 @@ describe('buildContrastDrill / canBuildContrastDrill', () => {
   it('returns null when the drill cannot be built', () => {
     expect(buildContrastDrill(dumat, ctx)).toBeNull()
   })
+
+  it('asks only sentences whose English decides the aspect', () => {
+    // "will say" is the perfective by the drill's convention, so an
+    // imperfective future rendered the same way is unanswerable: either pick
+    // is defensible. It must not be dealt; the cued one may.
+    const partner = [
+      ...partnerUsage,
+      { ru: 'Он бу́дет говори́ть пра́вду.', en: 'He will tell the truth.', source: 'говорить=to speak', inflectRule: 'verb-future' },
+      { ru: 'Он бу́дет говори́ть до́лго.', en: 'He will be talking for hours.', source: 'говорить=to speak', inflectRule: 'verb-future' },
+    ]
+    const drill = buildContrastDrill(skazat, {
+      ...ctx,
+      items: 20,
+      phrasesBySource: new Map([
+        ['сказать=to say', ownUsage],
+        ['говорить=to speak', partner],
+      ]),
+    })
+    const asked = drill.items.map((i) => i.en)
+    expect(asked).not.toContain('He will tell the truth.')
+    expect(asked).toContain('He will be talking for hours.')
+  })
+
+  it('says in the legend what English each aspect is asked with', () => {
+    const drill = buildContrastDrill(skazat, ctx)
+    expect(drill.options[0].hint).toContain('will be doing')
+    expect(drill.options[1].hint).toContain('will do')
+  })
 })
 
 // --- The motion contrast (#538) --------------------------------------------

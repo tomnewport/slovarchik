@@ -801,6 +801,10 @@ export function shapePhrases(words, formIndex, notes = null) {
         // which alignment gets for free.
         align: normalizeAlign(ex?.align),
         inflectToken: Number(ex?.inflect?.token) || null,
+        // Which form the example's own annotation says the target is
+        // (verb-present, verb-future…): the aspect drill needs it to tell a
+        // tense only the imperfective has from one English leaves open.
+        inflectRule: ex?.inflect?.rule ? String(ex.inflect.rule) : null,
       }
       out.push(phrase)
     }
@@ -846,6 +850,8 @@ export function shapePhrases(words, formIndex, notes = null) {
  *   1-based like `inflect.token`; empty for the overwhelming majority
  * @property {number|null} inflectToken 1-based index of the `inflect:` target,
  *   whose word is `source`
+ * @property {string|null} [inflectRule] the `inflect:` annotation's rule
+ *   (verb-present, verb-future…), or null when the example has none
  */
 
 /**

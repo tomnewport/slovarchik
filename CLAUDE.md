@@ -215,6 +215,10 @@ src/
                         #   encounters  — what a correctly-answered phrase proves the learner has MET, as
                         #     opposed to what it grades: the words around the target, credited only when
                         #     nothing on screen (keyboard hint, ❓ Dictionary, inline glosses) gave them away
+                        #   aspectCue  — whether a sentence's ENGLISH decides imperfective vs
+                        #     perfective (plain "did / will do" is the perfective; the
+                        #     imperfective needs "was / will be doing", "used to", "every day"…);
+                        #     the aspect contrast drill deals only sentences it decides
                         #   comprehension  — what the Russian says that the English translation cannot (aspect, det/indet motion),
                         #     asked after a correct RU→EN answer; informational, never graded
                         #   flashcardOptions/initialism/stressAudit/spellPrompt/homeDashboard  — drill & dashboard view-model helpers
